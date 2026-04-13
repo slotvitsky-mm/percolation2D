@@ -1,0 +1,11 @@
+*.py[cod]
+*.so
+*.dylib
+*.o
+*.npz
+__pycache__/
+build/
+.DS_Store
+.vscode/
+env/
+venv/
