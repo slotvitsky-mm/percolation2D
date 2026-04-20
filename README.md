@@ -1,4 +1,4 @@
-** Предустановка: 
+**Предустановка: 
 В VS Code установить расширения (стандартные от Microsoft) для Python и для C/C++ (еще по стандарту вроде ставится C/C++ DevTools, C/C++ Extension Pack, CMake Tools - пусть все ставятся). 
 Установка Miniforge3-MacOSX-arm64.sh - https://conda-forge.org/download/ 
 Для MacBook с ARM по-моему дальше нужно ввести в терминале bash Miniforge3-MacOSX-arm64.sh - и перезапуск терминала. 
@@ -9,7 +9,7 @@
 (После всего можно выйти из среды через conda deactivate, либо можно задать conda config --set auto_activate_base true (или) false - чтобы miniforge запускался или не запускался автоматически в терминале). 
 Клонировать проект с Github/скачать файлы. Должна быть папка /in с примером файла, файлы bfs_propagate.cpp, scan_3D.py, setup.py, utils_3d.py, config.json, gena.py - они обязательные. 
 
-** Запуск: 
+**Запуск: 
 Перейти в VS Code в папку с проектом. Самое важное: в терминале в созданной среде прописать установку: 
 
 ```bash
@@ -38,7 +38,7 @@ python scan_3d.py in/Image1.tif --config config.json --sigma 15 --x0-min 0.20 --
 
 Итого можно менять значения x0, S - остальное лучше не менять. И нужно поперебирать значения, пока не получится действительно похожая траектория волны (сравнить LAT_original и LAT_noise в папке /data, для удобства можно соединить их в стэк в Fiji через Image-stacks-images to stack). 
 
-* Для корректной работы надо обязательно использовать gena.py:
+*Для корректной работы надо обязательно использовать gena.py:
 Сначала для выбранного изображения надо посчитать data/lat_original (S 1, x0 steps 1 я ставлю для быстроты): 
 ```bash
 python scan_3d.py in/Image1.tif --config config.json --sigma 15 --x0-min 0.20 --x0-max 0.30 --x0-steps 1 --S 1 --scan-repeats 1 --smooth --output data/scan  
