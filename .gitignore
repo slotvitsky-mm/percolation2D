@@ -4,6 +4,7 @@
 *.o
 *.npz
 __pycache__/
+data_manager/
 build/
 .DS_Store
 .vscode/

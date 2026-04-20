@@ -201,10 +201,10 @@ def main():
     plt.figure(figsize=(6, 6))
     for (x0, x1, y1, loss) in results:
         p_prime = transform_p_3d(p_vals, x0, x1, y1, smooth=args.smooth)
-        plt.plot(p_vals, p_prime, color='gray', alpha=0.1, linewidth=0.5)
+        plt.plot(p_vals, p_prime, color='gray', alpha=0.05, linewidth=0.5)
     for (x0, x1, y1, loss) in best:
         p_prime = transform_p_3d(p_vals, x0, x1, y1, smooth=args.smooth)
-        plt.plot(p_vals, p_prime, color='red', alpha=0.1, linewidth=1.0)
+        plt.plot(p_vals, p_prime, color='red', alpha=0.5, linewidth=1.0)
     plt.xlabel('p')
     plt.ylabel("p'")
     plt.title(f"Все кривые p'(p) и 5 лучших\nsmooth={args.smooth}")
@@ -216,87 +216,6 @@ def main():
     plt.savefig('data/all_pprime_curves.png')
     plt.show()
     print("График сохранён в data/all_pprime_curves.png")
-
-    # ---------- ГРАФИК С ПОГРЕШНОСТЯМИ ----------
-    intensities_path = 'intensities.json'
-    if os.path.exists(intensities_path):
-        with open(intensities_path, 'r') as f:
-            intensities = json.load(f)
-        if len(intensities) != len(points):
-            print(f"Предупреждение: количество intensities ({len(intensities)}) не равно числу точек ({len(points)}). График с погрешностями не будет построен.")
-            intensities = None
-    else:
-        intensities = None
-        print("Файл intensities.json не найден, график с погрешностями не строится.")
-
-    if intensities is not None:
-        print("\nПостроение графика p'(p) с погрешностями для 5 лучших кривых...")
-        plt.figure(figsize=(8, 6))
-        
-        all_errors = []
-        for idx, (x0, x1, y1, loss) in enumerate(best):
-            p_prime = transform_p_3d(p, x0, x1, y1, smooth=args.smooth)
-            lat_noisy_list = []
-            for rep in range(args.scan_repeats):
-                noisy_img = generate_noisy_image_3d(p_prime, img.shape)
-                lat_noisy = propagate_3d(noisy_img, stim_rect)
-                lat_noisy_list.append(lat_noisy)
-            lat_noisy_mean = np.mean(lat_noisy_list, axis=0)
-            for j, point in enumerate(points):
-                mean_orig = mean_in_patch(lat_orig, point)
-                mean_noisy = mean_in_patch(lat_noisy_mean, point)
-                if mean_orig == 0 and mean_noisy == 0:
-                    error = 0.0
-                else:
-                    error = abs(mean_orig - mean_noisy) / max(mean_orig, mean_noisy)
-                all_errors.append(error)
-        
-        vmin, vmax = 0, max(all_errors) if all_errors else 1
-        
-        for idx, (x0, x1, y1, loss) in enumerate(best):
-            p_prime_curve = transform_p_3d(p_vals, x0, x1, y1, smooth=args.smooth)
-            plt.plot(p_vals, p_prime_curve, color='red', alpha=0.3, linewidth=1.0, label=f'Best {idx+1}' if idx==0 else "")
-            
-            p_prime = transform_p_3d(p, x0, x1, y1, smooth=args.smooth)
-            lat_noisy_list = []
-            for rep in range(args.scan_repeats):
-                noisy_img = generate_noisy_image_3d(p_prime, img.shape)
-                lat_noisy = propagate_3d(noisy_img, stim_rect)
-                lat_noisy_list.append(lat_noisy)
-            lat_noisy_mean = np.mean(lat_noisy_list, axis=0)
-            
-            x_points = []
-            y_points = []
-            errors = []
-            for j, point in enumerate(points):
-                x_val = intensities[j]
-                y_val = scalar_transform_p(x_val, x0, x1, y1, smooth=args.smooth)
-                x_points.append(x_val)
-                y_points.append(y_val)
-                
-                mean_orig = mean_in_patch(lat_orig, point)
-                mean_noisy = mean_in_patch(lat_noisy_mean, point)
-                if mean_orig == 0 and mean_noisy == 0:
-                    err = 0.0
-                else:
-                    err = abs(mean_orig - mean_noisy) / max(mean_orig, mean_noisy)
-                errors.append(err)
-            
-            scatter = plt.scatter(x_points, y_points, c=errors, cmap='viridis_r',
-                                  vmin=vmin, vmax=vmax, s=30, edgecolors='black', linewidth=0.5)
-        
-        plt.colorbar(scatter, label='Относительная ошибка LAT')
-        plt.xlabel('p (интенсивность)')
-        plt.ylabel("p'")
-        plt.title(f"5 лучших кривых с погрешностями (smooth={args.smooth})")
-        plt.xlim(0, 1)
-        plt.ylim(0, 1)
-        plt.gca().set_aspect('equal', adjustable='box')
-        plt.grid(True, alpha=0.3)
-        plt.tight_layout()
-        plt.savefig('data/pprime_curves_with_errors.png')
-        plt.show()
-        print("График с погрешностями сохранён в data/pprime_curves_with_errors.png")
 
 if __name__ == "__main__":
     main()

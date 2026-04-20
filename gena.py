@@ -28,49 +28,70 @@ def main():
     if (args.min_half or args.max_half) and args.N < 2:
         raise ValueError("N must be at least 2 when using --min_half/--max_half")
 
-    # Load images (assume shape: z, y, x)
+    # Загрузка изображений
     img1 = tifffile.imread(args.image1)
     img2 = tifffile.imread(args.image2)
-    assert img1.shape == img2.shape, "Images must have the same shape"
+
+    # Приводим оба изображения к трёхмерному виду (depth, height, width)
+    def to_3d(img):
+        if img.ndim == 2:
+            # (height, width) -> (1, height, width)
+            return img[np.newaxis, ...]
+        elif img.ndim == 3:
+            return img
+        else:
+            raise ValueError(f"Unsupported image dimensions: {img.ndim}D")
+
+    img1 = to_3d(img1)
+    img2 = to_3d(img2)
+
+    # Теперь сравниваем формы
+    if img1.shape != img2.shape:
+        print(f"Warning: image shapes differ after 3D conversion: img1 {img1.shape}, img2 {img2.shape}")
+        # Определяем минимальные размеры по каждому измерению
+        min_depth = min(img1.shape[0], img2.shape[0])
+        min_height = min(img1.shape[1], img2.shape[1])
+        min_width = min(img1.shape[2], img2.shape[2])
+        # Обрезаем оба до минимальных размеров (берём начало)
+        img1 = img1[:min_depth, :min_height, :min_width]
+        img2 = img2[:min_depth, :min_height, :min_width]
+        print(f"Cropped both images to common shape: {img1.shape}")
+
     depth, height, width = img1.shape
 
     # Rectangle bounds (half-open intervals)
     xmin, xmax, ymin, ymax, zmin, zmax = args.rect
 
-    # Create 3D boolean mask for points inside the rectangle
+    # Создаём маску прямоугольника
     x_inside = (np.arange(width) >= xmin) & (np.arange(width) < xmax)
     y_inside = (np.arange(height) >= ymin) & (np.arange(height) < ymax)
     z_inside = (np.arange(depth) >= zmin) & (np.arange(depth) < zmax)
     inside_mask = np.zeros((depth, height, width), dtype=bool)
     inside_mask[np.ix_(z_inside, y_inside, x_inside)] = True
 
-    # Masks for each category (excluding rectangle)
+    # Маски для категорий
     cond1 = (img1 != 0) & (img2 != 0) & ~inside_mask
     cond2 = (img1 != 0) & (img2 == 0) & ~inside_mask
     cond3 = (img1 == 0) & (img2 == 0) & ~inside_mask
 
-    # Apply Gaussian blur to img1 (sigma order: z, y, x because array is (z,y,x))
+    # Размытие по img1
     sigma_reorder = (args.sigma[2], args.sigma[1], args.sigma[0])
     blurred = gaussian_filter(img1.astype(np.float32), sigma=sigma_reorder)
 
-    # Helper: select N random points from a boolean mask (without replacement)
+    # Вспомогательная функция выбора случайных точек
     def select_random_points(mask, n):
-        indices = np.flatnonzero(mask)                     # linear indices of True
+        indices = np.flatnonzero(mask)
         chosen = np.random.choice(indices, size=n, replace=False)
-        z, y, x = np.unravel_index(chosen, mask.shape)    # convert to 3D coordinates
-        return [[int(x[i]), int(y[i]), int(z[i])] for i in range(n)]   # store as [x, y, z]
+        z, y, x = np.unravel_index(chosen, mask.shape)
+        return [[int(x[i]), int(y[i]), int(z[i])] for i in range(n)]
 
-    # Генерация точек в зависимости от режима
+    # Генерация точек
     if args.only_nonzero:
-        # Проверка достаточности точек
         if np.sum(cond1) < args.N:
             raise ValueError(f"cond1 has only {np.sum(cond1)} points, need {args.N}")
-        # Выбираем N кандидатов
         candidate_points = select_random_points(cond1, args.N)
-        # Нормализованные интенсивности (деление на 255) и преобразование в float
         candidate_intensities = [float(blurred[z, y, x]) / 255.0 for x, y, z in candidate_points]
 
-        # Сортируем по интенсивности
         paired = list(zip(candidate_intensities, candidate_points))
         paired.sort(key=lambda p: p[0])
 
@@ -81,38 +102,32 @@ def main():
             half = args.N // 2
             selected_pairs = paired[-half:] if half > 0 else []
         else:
-            selected_pairs = paired  # берём все N точек
+            selected_pairs = paired
 
-        # Восстанавливаем исходный порядок (по индексам выбора) – сортируем по индексу в candidate_points
-        # Чтобы сохранить соответствие, проще запомнить порядок при выборе, но для простоты отсортируем
-        # выбранные пары по порядку их появления в candidate_points (индексы)
-        # Для этого создадим словарь "точка -> исходная позиция"
         pos_map = {tuple(pt): i for i, pt in enumerate(candidate_points)}
         selected_pairs.sort(key=lambda p: pos_map[tuple(p[1])])
 
         intensities = [p[0] for p in selected_pairs]
         points = [p[1] for p in selected_pairs]
     else:
-        # Стандартный режим: три категории по N точек
         for i, cond in enumerate([cond1, cond2, cond3], 1):
             if np.sum(cond) < args.N:
                 raise ValueError(f"Condition {i} has only {np.sum(cond)} points, need {args.N}")
         points = select_random_points(cond1, args.N) + \
                  select_random_points(cond2, args.N) + \
                  select_random_points(cond3, args.N)
-        # Нормализованные интенсивности
         intensities = [float(blurred[z, y, x]) / 255.0 for x, y, z in points]
 
-    # Save config.json
+    # Сохранение config.json
     config = {"rect": args.rect, "points": points}
     with open(args.output, 'w') as f:
         json.dump(config, f, indent=2)
 
-    # Save intensities (уже float, сериализуемы)
+    # Сохранение intensities
     with open(args.intensities, 'w') as f:
         json.dump(intensities, f, indent=2)
 
-    # Optional visualizations
+    # Опциональная визуализация
     if args.plot_proj or args.plot_hist:
         try:
             import matplotlib.pyplot as plt
@@ -121,25 +136,20 @@ def main():
             raise ImportError("matplotlib is required for plotting. Install it with: pip install matplotlib")
 
     if args.plot_proj:
-        # Build depth map: for each pixel, store the highest z where img1 != 0
         depth_map = np.full((height, width), -1, dtype=int)
         for z in range(depth):
             layer = img1[z] != 0
-            depth_map[layer] = z  # последний (верхний) слой побеждает
-        # Create color image: map depth to color using jet colormap, black where no object
+            depth_map[layer] = z
         cmap = plt.cm.jet
-        norm = Normalize(vmin=0, vmax=max(1, depth-1))  # избегаем нулевого диапазона при depth=1
+        norm = Normalize(vmin=0, vmax=max(1, depth-1))
         colored = np.zeros((height, width, 3))
         mask_valid = depth_map != -1
         if depth == 1:
-            # для одного слоя все пиксели с объектом будут иметь цвет, соответствующий z=0
             colored[mask_valid] = cmap(norm(0))[:3]
         else:
             colored[mask_valid] = cmap(norm(depth_map[mask_valid]))[:, :3]
-        # Plot
         fig, ax = plt.subplots(1, 1, figsize=(8, 8))
         ax.imshow(colored)
-        # Overlay points (as red crosses)
         if points:
             xs = [p[0] for p in points]
             ys = [p[1] for p in points]
